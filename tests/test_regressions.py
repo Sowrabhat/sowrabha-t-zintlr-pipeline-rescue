@@ -20,3 +20,10 @@ def test_last_row_per_line(tmp_path):
     assert (s["lines_counted"], s["lines_not_counted"]) == (2, 1)
     assert (s["orders"], s["units"], s["revenue_inr"]) == (1, 2, 20)
     assert daily[0]["orders"] == "1"
+
+
+def test_only_settled_statuses(tmp_path):
+    states = ["refunded", "cancelled", "payment_pending", "other", "paid", "shipped", "delivered"]
+    orders = [line(1, str(i), WHEN, SKU, 1, "10", status=s) for i, s in enumerate(states)]
+    _, _, s = run_report(tmp_path, orders)
+    assert (s["lines_counted"], s["lines_not_counted"], s["revenue_inr"]) == (3, 4, 30)
