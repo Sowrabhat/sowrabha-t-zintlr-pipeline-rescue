@@ -59,3 +59,15 @@ def test_category_at_order_time(tmp_path):
     assert (s["lines_counted"], s["unknown_category_lines"]) == (3, 1)
     assert [(r["category"], r["revenue_inr"]) for r in daily] == [
         ("UNKNOWN", "30.00"), ("Home", "10.00"), ("Kitchen", "20.00")]
+
+
+def test_rate_on_or_before_india_day(tmp_path):
+    fx = [("2026-01-12", "USD", "90"), ("2026-01-09", "USD", "85"),
+          ("2026-01-08", "USD", "80"), ("2026-01-10", "EUR", "99")]
+    orders = [
+        line(1, "A", "2026-01-08T18:30:00Z", SKU, 1, "1", "USD"),
+        line(1, "B", WHEN, SKU, 2, "1", "USD"),
+    ]
+    daily, _, s = run_report(tmp_path, orders, fx=fx)
+    assert [r["revenue_inr"] for r in daily] == ["85.00", "170.00"]
+    assert s["revenue_inr"] == 255
