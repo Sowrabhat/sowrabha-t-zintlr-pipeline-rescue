@@ -87,3 +87,10 @@ def test_rank_before_rounding(tmp_path):
     _, top, _ = run_report(tmp_path, orders, products, [("2026-01-09", "EUR", "100.4")])
     assert [r["sku"] for r in top] == ["B", "A"]
     assert [r["revenue_inr"] for r in top] == ["1.00", "1.00"]
+
+
+def test_csv_escaping(tmp_path):
+    products = [('K,1', WHEN, 'Kettle', 'Home, "Kitchen"')]
+    daily, top, _ = run_report(tmp_path, [line(1, "A", WHEN, "K,1", 1, "50")], products)
+    assert daily[0]["category"] == 'Home, "Kitchen"'
+    assert top[0]["sku"] == "K,1"
