@@ -71,3 +71,10 @@ def test_rate_on_or_before_india_day(tmp_path):
     daily, _, s = run_report(tmp_path, orders, fx=fx)
     assert [r["revenue_inr"] for r in daily] == ["85.00", "170.00"]
     assert s["revenue_inr"] == 255
+
+
+def test_keep_fractional_rupees(tmp_path):
+    orders = [line(1, "A", WHEN, SKU, 3, "199.99"), line(2, "A", WHEN, SKU, 1, "0.50")]
+    daily, top, s = run_report(tmp_path, orders)
+    assert s["revenue_inr"] == 600.47
+    assert daily[0]["revenue_inr"] == top[0]["revenue_inr"] == "600.47"
