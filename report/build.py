@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+from decimal import Decimal
 
 from report.catalogue import attach_products
 from report.clean import countable_lines, duplicate_rows
@@ -27,7 +28,7 @@ def enrich(lines, fx):
             "sku": row["sku"],
             "category": row["category"],
             "qty": qty,
-            "amount_inr": line_amount_inr(qty, float(row["unit_price"]), rate),
+            "amount_inr": line_amount_inr(qty, Decimal(row["unit_price"]), rate),
         })
     return records
 
@@ -35,7 +36,7 @@ def enrich(lines, fx):
 def daily_revenue(records):
     groups = {}
     for r in records:
-        g = groups.setdefault((r["day"], r["category"]), {"orders": set(), "units": 0, "revenue": 0.0})
+        g = groups.setdefault((r["day"], r["category"]), {"orders": set(), "units": 0, "revenue": 0})
         g["orders"].add(r["order_id"])
         g["units"] += r["qty"]
         g["revenue"] += r["amount_inr"]
@@ -67,7 +68,7 @@ def summary(orders, lines, records):
         "unknown_category_lines": sum(1 for r in records if r["category"] == "UNKNOWN"),
         "orders": len(set(r["order_id"] for r in records)),
         "units": sum(r["qty"] for r in records),
-        "revenue_inr": round(sum(r["amount_inr"] for r in records), 2),
+        "revenue_inr": float(round(sum(r["amount_inr"] for r in records), 2)),
         "first_day": days[0] if days else None,
         "last_day": days[-1] if days else None,
     }

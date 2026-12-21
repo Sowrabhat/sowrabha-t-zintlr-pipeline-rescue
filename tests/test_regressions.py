@@ -94,3 +94,12 @@ def test_csv_escaping(tmp_path):
     daily, top, _ = run_report(tmp_path, [line(1, "A", WHEN, "K,1", 1, "50")], products)
     assert daily[0]["category"] == 'Home, "Kitchen"'
     assert top[0]["sku"] == "K,1"
+
+
+def test_exact_decimal_tie(tmp_path):
+    orders = [line(1, "X", WHEN, "A", 1, "0.30"), line(2, "X", WHEN, "B", 1, "0.10"),
+              line(3, "X", WHEN, "B", 1, "0.20")]
+    products = [(sku, WHEN, sku, "Home") for sku in ("A", "B")]
+    _, top, _ = run_report(tmp_path, orders, products)
+    assert [r["sku"] for r in top] == ["A", "B"]
+    assert [r["revenue_inr"] for r in top] == ["0.30", "0.30"]
