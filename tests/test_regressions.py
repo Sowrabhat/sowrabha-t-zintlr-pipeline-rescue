@@ -78,3 +78,12 @@ def test_keep_fractional_rupees(tmp_path):
     daily, top, s = run_report(tmp_path, orders)
     assert s["revenue_inr"] == 600.47
     assert daily[0]["revenue_inr"] == top[0]["revenue_inr"] == "600.47"
+
+
+def test_rank_before_rounding(tmp_path):
+    # Both display as 1.00. The larger unrounded total must win.
+    orders = [line(1, "A", WHEN, "A", 1, "1"), line(1, "B", WHEN, "B", 1, "0.01", "EUR")]
+    products = [(sku, WHEN, sku, "Home") for sku in ("A", "B")]
+    _, top, _ = run_report(tmp_path, orders, products, [("2026-01-09", "EUR", "100.4")])
+    assert [r["sku"] for r in top] == ["B", "A"]
+    assert [r["revenue_inr"] for r in top] == ["1.00", "1.00"]

@@ -49,7 +49,7 @@ def top_products(records):
     totals = []
     for sku in sorted(set(r["sku"] for r in records)):
         mine = [r for r in records if r["sku"] == sku]
-        revenue = round(sum(r["amount_inr"] for r in mine), 2)
+        revenue = sum(r["amount_inr"] for r in mine)
         totals.append((sku, len(set(r["order_id"] for r in mine)), sum(r["qty"] for r in mine), revenue))
     totals.sort(key=lambda t: (-t[3], t[0]))
     return [[i + 1, t[0], t[1], t[2], "%.2f" % t[3]] for i, t in enumerate(totals[:TOP_N])]
