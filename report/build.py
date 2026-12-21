@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from report.catalogue import attach_products
 from report.clean import countable_lines, duplicate_rows
-from report.fx import rate_to_inr
+from report.fx import rate_lookup
 from report.load import load_fx, load_orders, load_products
 from report.money import line_amount_inr
 from report.timeutil import report_day
@@ -16,10 +16,11 @@ TOP_N = 20
 
 
 def enrich(lines, fx):
+    rate_to_inr = rate_lookup(fx)
     records = []
     for _, row in lines.iterrows():
         day = report_day(row["ordered_at"])
-        rate = rate_to_inr(fx, row["currency"], day)
+        rate = rate_to_inr(row["currency"], day)
         qty = int(row["qty"])
         records.append({
             "order_line_id": row["order_line_id"],
