@@ -103,3 +103,21 @@ def test_exact_decimal_tie(tmp_path):
     _, top, _ = run_report(tmp_path, orders, products)
     assert [r["sku"] for r in top] == ["A", "B"]
     assert [r["revenue_inr"] for r in top] == ["0.30", "0.30"]
+
+
+def test_no_sales_or_empty_catalogue(tmp_path):
+    daily, top, s = run_report(tmp_path, [line(1, "X", WHEN, SKU, 1, "2", status="refunded")],
+                               products=[], fx=[])
+    assert daily == top == []
+    assert (s["orders"], s["units"], s["revenue_inr"]) == (0, 0, 0)
+    assert s["first_day"] is s["last_day"] is None
+
+
+def test_top_twenty_and_cumulative_fractions(tmp_path):
+    orders = [line(i, "A", WHEN, f"P{i:02}", 1, "0.01", "USD") for i in range(21)]
+    daily, top, s = run_report(tmp_path, orders, products=[], fx=[("2026-01-09", "USD", "85.4")])
+    assert [r["sku"] for r in top] == [f"P{i:02}" for i in range(20)]
+    assert top[-1]["rank"] == "20"
+    assert daily[0]["orders"] == "1"
+    assert daily[0]["revenue_inr"] == "17.93"
+    assert s["unknown_category_lines"] == 21
