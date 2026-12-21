@@ -27,3 +27,14 @@ def test_only_settled_statuses(tmp_path):
     orders = [line(1, str(i), WHEN, SKU, 1, "10", status=s) for i, s in enumerate(states)]
     _, _, s = run_report(tmp_path, orders)
     assert (s["lines_counted"], s["lines_not_counted"], s["revenue_inr"]) == (3, 4, 30)
+
+
+def test_india_midnight(tmp_path):
+    orders = [
+        line(1, "A", "2026-02-01T18:29:59Z", SKU, 1, "10"),
+        line(1, "B", "2026-02-01T18:30:00Z", SKU, 1, "20"),
+    ]
+    daily, _, s = run_report(tmp_path, orders)
+    assert [(r["day"], r["revenue_inr"]) for r in daily] == [
+        ("2026-02-01", "10.00"), ("2026-02-02", "20.00")]
+    assert (s["first_day"], s["last_day"]) == ("2026-02-01", "2026-02-02")
