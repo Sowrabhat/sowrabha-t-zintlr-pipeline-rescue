@@ -4,6 +4,8 @@ import csv
 import json
 import os
 from decimal import Decimal
+from collections import defaultdict
+from dataclasses import dataclass, field
 
 from report.catalogue import attach_products
 from report.clean import countable_lines, duplicate_rows
@@ -34,28 +36,34 @@ def enrich(lines, fx):
     return records
 
 
+@dataclass
+class Totals:
+    orders: set = field(default_factory=set)
+    units: int = 0
+    revenue: Decimal = Decimal(0)
+
+    def add(self, order_id, qty, amount):
+        self.orders.add(order_id)
+        self.units += qty
+        self.revenue += amount
+
+    def values(self):
+        return len(self.orders), self.units, f"{self.revenue:.2f}"
+
+
 def daily_revenue(records):
-    groups = {}
+    groups = defaultdict(Totals)
     for r in records:
-        g = groups.setdefault((r["day"], r["category"]), {"orders": set(), "units": 0, "revenue": 0})
-        g["orders"].add(r["order_id"])
-        g["units"] += r["qty"]
-        g["revenue"] += r["amount_inr"]
-    rows = []
-    for (day, category) in sorted(groups):
-        g = groups[(day, category)]
-        rows.append([day, category, len(g["orders"]), g["units"], "%.2f" % round(g["revenue"], 2)])
-    return rows
+        groups[r["day"], r["category"]].add(r["order_id"], r["qty"], r["amount_inr"])
+    return [[day, category, *group.values()] for (day, category), group in sorted(groups.items())]
 
 
 def top_products(records):
-    totals = []
-    for sku in sorted(set(r["sku"] for r in records)):
-        mine = [r for r in records if r["sku"] == sku]
-        revenue = sum(r["amount_inr"] for r in mine)
-        totals.append((sku, len(set(r["order_id"] for r in mine)), sum(r["qty"] for r in mine), revenue))
-    totals.sort(key=lambda t: (-t[3], t[0]))
-    return [[i + 1, t[0], t[1], t[2], "%.2f" % t[3]] for i, t in enumerate(totals[:TOP_N])]
+    groups = defaultdict(Totals)
+    for r in records:
+        groups[r["sku"]].add(r["order_id"], r["qty"], r["amount_inr"])
+    ranked = sorted(groups, key=lambda sku: (-groups[sku].revenue, sku))
+    return [[rank, sku, *groups[sku].values()] for rank, sku in enumerate(ranked[:TOP_N], 1)]
 
 
 def summary(orders, lines, records):
