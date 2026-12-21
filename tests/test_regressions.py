@@ -45,3 +45,17 @@ def test_unlisted_sku(tmp_path):
     assert s["unknown_category_lines"] == 1
     assert daily[0]["category"] == "UNKNOWN"
     assert top[0]["sku"] == "MISSING"
+
+
+def test_category_at_order_time(tmp_path):
+    products = [(SKU, WHEN, "Kettle", "Kitchen"),
+                (SKU, "2026-01-08T00:00:00Z", "Kettle", "Home")]
+    orders = [
+        line(1, "A", "2026-01-10T05:59:59Z", SKU, 1, "10"),
+        line(1, "B", WHEN, SKU, 1, "20"),
+        line(1, "C", "2026-01-07T00:00:00Z", SKU, 1, "30"),
+    ]
+    daily, _, s = run_report(tmp_path, orders, products)
+    assert (s["lines_counted"], s["unknown_category_lines"]) == (3, 1)
+    assert [(r["category"], r["revenue_inr"]) for r in daily] == [
+        ("UNKNOWN", "30.00"), ("Home", "10.00"), ("Kitchen", "20.00")]
