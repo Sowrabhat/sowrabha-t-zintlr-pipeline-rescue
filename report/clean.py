@@ -6,7 +6,8 @@ EXCLUDED_STATUSES = ("cancelled", "canceled", "refund")
 
 def countable_lines(orders):
     """Order lines that count for revenue."""
-    return orders[~orders["status"].isin(EXCLUDED_STATUSES)]
+    latest = orders.drop_duplicates("order_line_id", keep="last")
+    return latest[~latest["status"].isin(EXCLUDED_STATUSES)]
 
 
 def duplicate_rows(orders):

@@ -62,7 +62,7 @@ def summary(orders, lines, records):
         "duplicate_rows": duplicate_rows(orders),
         "lines": orders["order_line_id"].nunique(),
         "lines_counted": len(records),
-        "lines_not_counted": len(orders) - len(lines),
+        "lines_not_counted": orders["order_line_id"].nunique() - len(lines),
         "unknown_category_lines": sum(1 for r in records if r["category"] == "UNKNOWN"),
         "orders": len(set(r["order_id"] for r in records)),
         "units": sum(r["qty"] for r in records),
