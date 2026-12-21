@@ -2,6 +2,6 @@
 
 
 def attach_products(lines, products):
-    merged = lines.merge(products[["sku", "product_name", "category"]], on="sku", how="inner")
+    merged = lines.merge(products[["sku", "product_name", "category"]], on="sku", how="left")
     merged["category"] = merged["category"].fillna("UNKNOWN")
     return merged

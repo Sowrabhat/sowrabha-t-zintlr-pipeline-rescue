@@ -38,3 +38,10 @@ def test_india_midnight(tmp_path):
     assert [(r["day"], r["revenue_inr"]) for r in daily] == [
         ("2026-02-01", "10.00"), ("2026-02-02", "20.00")]
     assert (s["first_day"], s["last_day"]) == ("2026-02-01", "2026-02-02")
+
+
+def test_unlisted_sku(tmp_path):
+    daily, top, s = run_report(tmp_path, [line(1, "A", WHEN, "MISSING", 1, "15")])
+    assert s["unknown_category_lines"] == 1
+    assert daily[0]["category"] == "UNKNOWN"
+    assert top[0]["sku"] == "MISSING"
