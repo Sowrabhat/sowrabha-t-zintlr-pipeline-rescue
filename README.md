@@ -1,212 +1,80 @@
-# Pipeline Rescue
+# Daily revenue report
 
-## Background
-An online shop sells in India and abroad. Every night a Python job, `run_report.py`, reads the day's export from
-the shop system and writes the **daily revenue report** that finance, the category managers and the management
-dashboard use.
+The corrected sample has **10,442 counted lines** and **₹107,415,790.70** in revenue. The original counted 12,513 lines and reported ₹131,230,380.00. Repeated transmissions and catalogue versions explain most of the 18.15% reduction.
 
-The job runs, and its tests pass. But the people who use the report have stopped trusting it: the numbers are wrong
-in several ways (see [ISSUES.md](ISSUES.md)), and since the volume grew it is so slow that month-end runs time out.
+## Install, run and test
 
-You've just joined the data team and the report is yours now. Your job: **find the root causes, fix them, and
-make the job fast**, without breaking what already works.
-
-## What you get
-
-| file | what it is |
-|---|---|
-| [`run_report.py`](run_report.py) | the job: `python run_report.py <data folder> --out <folder>` |
-| [`report/`](report/) | the code of the job (loading, cleaning, time, products, fx, money, building the files) |
-| [`tests/test_existing.py`](tests/test_existing.py) | the existing tests. They pass, but they don't catch the reported problems |
-| [`ISSUES.md`](ISSUES.md) | what the users reported |
-| [`sample/`](sample/) | a small export (~12,000 order lines) with all three input files |
-| [`make_data.py`](make_data.py) | makes a data folder of any size, e.g. `python make_data.py big/ --lines 1000000` |
-| `requirements.txt` | pandas, pytest |
+Use Python 3.9+ from the repository root. The job uses pandas and the standard library. The tests also use pytest.
 
 ```bash
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python -m pytest -q                                   # the existing tests pass
-python run_report.py sample/ --out output/            # a few seconds
-python make_data.py big/ --lines 1000000              # then try the job on big/ ... and wait
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python run_report.py sample/ --out output/
+python -m pytest -q
 ```
-Python 3.9+.
 
-## The data
-A data folder has three CSV files.
+On Windows, activate the environment with `.venv\Scripts\activate`. The command writes `daily_revenue.csv`, `top_products.csv` and `summary.json`. Twenty tests run by default. The additional scale test requires a generated export.
 
-**`orders.csv`**: one row per order line, as sent by the shop system.
+```bash
+python make_data.py big/ --lines 1000000
+python run_report.py big/ --out output/
+REPORT_SCALE_DATA=big python -m pytest -q
+```
 
-| column | meaning |
-|---|---|
-| `order_line_id` | id of the line, e.g. `O3100457-2` |
-| `order_id` | id of the order the line belongs to. All lines of an order have the same `ordered_at` and `currency` |
-| `ordered_at` | when the order was placed, **UTC**, always written like `2026-02-01T19:10:00Z` |
-| `sku` | the product |
-| `qty` | number of units (a whole number, at least 1) |
-| `unit_price` | price of one unit in `currency`, e.g. `199.99` |
-| `currency` | `INR`, `USD`, `EUR`, `GBP` or `AED` |
-| `status` | `paid`, `shipped`, `delivered`, `refunded`, `cancelled` or `payment_pending` |
+In PowerShell, set `$env:REPORT_SCALE_DATA = "big"` before running pytest.
 
-**`products.csv`**: the product catalogue, with its **history**. A product can have several rows (versions),
-because names and categories change over time. Rows are in no particular order.
+## Findings and proof
 
-| column | meaning |
-|---|---|
-| `sku` | the product |
-| `valid_from` | from when this version applies, **UTC**, same format as `ordered_at` |
-| `product_name`, `category` | the product's name and category in this version |
+Each percentage is the change in the sample's total revenue against the preceding step, in commit order. The effects interact. For example, the India-day correction shifts revenue between days, and later determines which exchange rate applies. Tests are in `tests/test_regressions.py` and `tests/test_scale.py`.
 
-**`fx_rates.csv`**: exchange rates.
+| Issue | Cause and fix | Regression test | Change |
+| --- | --- | --- | ---: |
+| REV-1 | `clean.py` counted earlier transmissions. Keep the last row by line ID before filtering. `build.py` now subtracts counted lines from distinct lines for exclusions. | `test_last_row_per_line` | −9.4154% |
+| REV-2 | `clean.py` excluded a few strings including `refund`, missing `refunded` and pending payments. Allow only the three settled statuses. | `test_only_settled_statuses` | −3.9646% |
+| REV-3 | `timeutil.py` relabelled a UTC clock as IST. Convert the instant to UTC+05:30 before taking its date. | `test_india_midnight` | 0% |
+| REV-4 | `catalogue.py` used an inner join that discarded absent SKUs. Keep unmatched lines under UNKNOWN. | `test_unlisted_sku` | +0.0144% |
+| REV-4 | A SKU-only join attached every version, including future ones. A backward as-of join picks one version including exact starts. Pre-orders stay UNKNOWN. | `test_category_at_order_time` | −5.3254% |
+| REV-5 | `fx.py` always took the newest rate in the file. Search within the currency at or before the India date. | `test_rate_on_or_before_india_day` | −0.6350% |
+| REV-6 | `money.py` truncated each line to whole rupees. Keep fractions through aggregation. The reported example now gives ₹600.47. | `test_keep_fractional_rupees` | +0.0041% |
+| Ranking | `build.py` rounded before ranking. Sort by exact total and then SKU. Decimal arithmetic also protects true ties. | `test_rank_before_rounding`, `test_exact_decimal_tie` | 0% |
+| CSV | `build.py` joined fields with commas and lost column boundaries. Use the CSV writer. | `test_csv_escaping` | 0% |
+| REV-7 | `fx.py` repeatedly filtered and sorted. `build.py` created a Series per line and rescanned all records for every SKU. Index rates, reuse times and accumulate totals together. | `test_million_rows_within_a_minute` | 0% |
 
-| column | meaning |
-|---|---|
-| `date` | the day the rate is for, `YYYY-MM-DD` |
-| `currency` | `USD`, `EUR`, `GBP` or `AED` |
-| `rate_to_inr` | how many rupees one unit of the currency is worth on that day |
+## Timings
 
-Rates are published on **working days only**: weekends, holidays and some other days have no row. The file can
-contain rates for days after the last order.
+Elapsed seconds for fresh Python processes, timed with `time.perf_counter()` around `subprocess.run(..., check=True)`. Each measurement includes startup, reads and writes. Input generation and profiling are separate. The baseline is the unchanged first commit. Both versions read the same exports. Linux, AMD EPYC 9V74, Python 3.12.16, pandas 2.2.3. These are individual runs and can vary with host load.
 
-## The business rules (this is the spec)
-These are the rules agreed with finance. Where the current code does something else, the rules win.
+| Input | Original | Fixed |
+| --- | ---: | ---: |
+| Sample, 12,123 rows | 2.80 s | 0.68 s |
+| Default seed 7, 1,007,936 rows | 218.51 s | 6.43 s |
 
-1. **Re-sent lines.** The shop system sends a row each time a line changes (status update, quantity correction), and
-   sometimes sends the same row again by mistake. `orders.csv` is in the order the rows were sent.
-   **For each `order_line_id`, only its last row in the file counts**; the earlier rows are replaced by it.
-   Two different `order_line_id`s are two different lines, even if everything else is the same (a customer can
-   buy the same product twice in one order).
-2. **Status.** A line counts only if the status of that last row is `paid`, `shipped` or `delivered`.
-   Anything else (`refunded`, `cancelled`, `payment_pending`, or any other value) is not revenue.
-3. **Day.** A line belongs to the **India-time** date of its `ordered_at` (Asia/Kolkata, UTC+05:30, no daylight saving).
-   Example: `2026-02-01T18:29:59Z` is 1 Feb, `2026-02-01T18:30:00Z` is 2 Feb.
-4. **Category.** The product version that applies to a line is the one of the same `sku` with the **latest
-   `valid_from` that is at or before `ordered_at`** (a version applies from its `valid_from` second on). Versions that
-   start later don't apply to that line. If no version applies (the SKU is not in `products.csv`, or the order is
-   older than the SKU's first version), the category is **`UNKNOWN`**, and the line still counts.
-5. **Exchange rate.** `INR` lines use rate 1. Other lines use the rate of their currency on the line's **India
-   day** (rule 3). If that day has no rate, use the rate of the **latest earlier date** that has one for that
-   currency. Never use a rate from a later date. (In the data you get, an earlier rate always exists.)
-6. **Money.** A line's revenue is `qty × unit_price × rate`, in rupees. **Don't round line amounts.** Round only the
-   numbers you write out, to 2 decimals. We compare money with a tolerance of ₹0.02 per number, so normal float
-   noise is fine (`Decimal` is fine too).
+The large export has 926,923 distinct lines, of which 869,441 count. The original failed the separate 60-second test. The full baseline timing above ran to completion.
 
-## Output (unchanged from today)
-The job writes three files into the `--out` folder (it creates the folder if needed).
+To inspect the hotspots, run the following in each checkout.
 
-**`daily_revenue.csv`**, columns `day,category,orders,units,revenue_inr`: one row per India day and category that has
-at least one counted line. `orders` = number of different `order_id`s among those lines (an order with lines in two
-categories counts in both), `units` = sum of `qty`, `revenue_inr` = sum of line revenue, 2 decimals.
-Sorted by `day`, then `category` (plain string order).
+```bash
+python -m cProfile -o report.prof run_report.py sample/ --out output/
+python -c "import pstats; pstats.Stats('report.prof').sort_stats('cumulative').print_stats('report/', 18)"
+```
 
-**`top_products.csv`**, columns `rank,sku,orders,units,revenue_inr`: the **20** SKUs with the highest `revenue_inr`
-over all counted lines (ties: smaller `sku` first), `rank` 1 to 20. Same meaning of the columns as above.
+On the original sample, `run` took 5.725 profiled seconds. Of those, `enrich` took 5.494 and FX lookup alone took 3.418. Profiler overhead makes these figures larger than the elapsed times above. The following measurements compare successive performance changes after correcting the business rules.
 
-**`summary.json`**, these keys:
+| Change | Sample profile, cumulative seconds |
+| --- | --- |
+| Sort rates once per currency and use binary search | FX lookup fell from 3.962 to 0.008 |
+| Accumulate by SKU in a dictionary | `top_products` fell from 0.139 to 0.007 |
+| Reuse UTC timestamps and process tuples once for all totals | `enrich` alone took 1.519 before. The combined `aggregate` took 0.052 after. |
 
-| key | meaning |
-|---|---|
-| `rows_read` | data rows in `orders.csv` |
-| `duplicate_rows` | rows replaced by a later row of the same `order_line_id` (rule 1) |
-| `lines` | different `order_line_id`s |
-| `lines_counted` | lines that count (rule 2) |
-| `lines_not_counted` | `lines` − `lines_counted` |
-| `unknown_category_lines` | counted lines with category `UNKNOWN` |
-| `orders`, `units`, `revenue_inr` | over all counted lines (`revenue_inr` rounded to 2 decimals) |
-| `first_day`, `last_day` | first and last day in `daily_revenue.csv` |
+## Verification and assumptions
 
----
+- All seven supplied tests are unchanged. Regression cases were run against the original, including the failed scale check. The full suite passed with the generated file. The sample CSVs and summary matched byte for byte before and after the speed work. An independent check using Python dictionaries and direct eligible-date comparisons matched every output row and summary field for the sample and three other seeds.
+- The export is in send order. Status and ID comparisons are exact. An empty result gives header-only CSVs, zero totals and null day bounds. A missing prior foreign rate raises an error. Using a future rate would silently misprice a sale.
+- Assume a single catalogue version per SKU and start time, and one rate per currency and day. Equal keys, if supplied, use the last source row after a stable sort. Exact decimal totals are ranked before rounding. Output uses round-half-even. JSON revenue is numeric, so a trailing zero may be omitted.
 
-## What to do
-1. **Make the original code your first commit**, unchanged.
-2. For **each** problem in ISSUES.md, find the **root cause(s)**. For each root cause: first write a test that
-   **fails on the original code**, then fix it, in its own commit (e.g. `fix: count only the last row per line`).
-3. Make the job **fast**. Measure first (a profiler, not guesses), then change what the measurements show.
-   Keep the speed work in separate commits from the bug fixes.
-4. Everything that was already right must stay right: same files, columns, number formats, sorting.
+## Production checks and scale
 
-### Required interface (must match exactly)
-We check every submission **automatically** on other data (same rules, same columns):
-- `run_report.py` sits at the **root** of your repo and runs as `python run_report.py <data folder> --out <folder>`.
-- It writes `daily_revenue.csv`, `top_products.csv` and `summary.json` with exactly the columns and keys above.
-- `tests/test_existing.py` is **unchanged** and still passes. Your own tests go in new files under `tests/`.
-- Your `README.md` has a section with the heading **`## Timings`**: how long the original code and your code take
-  on the same files (at least the sample and a 1,000,000-line file from `make_data.py`; if the original takes
-  too long on the big file, say after how long you stopped it), and how you measured.
-- Python standard library and pandas only (we run it on a machine with only those installed).
+Reconcile distinct lines with counted plus excluded lines. Compare settlement totals independently by day and currency. Track duplicate share, unknown SKUs, FX age, join row counts and elapsed time. Validate lookup key uniqueness and time zones on ingestion. Run the small boundary tests on every change and the million-line check on a fixed nightly runner.
 
-### Requirements
-1. **Correct:** for any data folder, the output follows the business rules above.
-2. **Fast:** a 1,000,000-line folder made with `make_data.py` finishes in **under 60 seconds** on a normal laptop
-   (reading and writing included).
-3. **Tests:** one test per root cause that failed before your fix, plus the existing tests, all passing.
-4. **Measured:** profiler output or timings that show where the time went, before and after.
-
----
-
-## In your README, answer briefly
-1. For each issue in ISSUES.md: the root cause(s) (which file, what was wrong) and how you proved it.
-2. Roughly how much did each root cause change the sample's total `revenue_inr`? (One line per cause, in %.)
-3. How did you make sure your changes did not break anything that was already right?
-4. Where did the time go in the original code, how did you find out, and what did each change buy?
-5. What would you add so these kinds of bugs can't come back unnoticed (tests, data checks, contracts, alerts)?
-6. If the export were 100 times bigger (100 million lines a night), what would you change?
-
-## How to submit
-
-### 1. Follow the required interface exactly
-Every submission is first checked **automatically**, then reviewed by a person.
-Follow the **"Required interface"** section above exactly. If a file name, command or
-output format is different, the automatic check fails even if your logic is correct.
-`run_report.py` must be at the **root** of your repo.
-
-Test your own work properly before submitting. Writing your own tests is part of the job.
-
-### 2. Git and GitHub (mandatory)
-- Create a **public** GitHub repo for this task, named **`<your-full-name>-zintlr-pipeline-rescue`**
-  (lowercase, words joined with `-`), e.g. `riya-sharma-zintlr-pipeline-rescue`.
-- Commit as you go. We **read your commit history**: small commits with clear messages are better than one big "final" commit.
-- Do the work on a **feature branch** and open a **Pull Request** into `main`. Write a proper PR description:
-  what you did, how to run it and what you would improve with more time. **Do not merge it yourself.**
-- **To submit:** email your recruiter the **link to your GitHub repo** and the **link to your Pull Request**.
-  Don't send a zip; we'll review the code directly on GitHub.
-- **Don't push anything after the deadline.** We review the last commit made before the deadline.
-
-### 3. AI coding tools are allowed (and encouraged)
-Use Claude, Cursor, Copilot, ChatGPT or anything else you like.
-But **you must understand every line you submit.** In the follow-up call we'll ask you to explain and change your code live.
-
-Add a short `AI_USAGE.md` to your repo:
-- Which tools you used and for what
-- One thing the AI got **wrong** or you had to correct, and how you noticed
-
-### 4. README
-Your repo needs a `README.md` with:
-- How to install and run it (exact commands)
-- How to run your tests
-- Any assumptions or decisions you made, and why
-
-### 5. Ask questions
-If something is unclear, email your recruiter. Asking a good question is a plus, not a minus.
-If you can't get an answer in time, **write down your assumption** in your README and move on.
-
-### 6. Follow-up call (~20 min)
-If shortlisted, you'll walk us through your solution, and we'll ask you to make a small change live.
-
-## What we look for (in order)
-1. **It works** and handles the bad cases, not just the happy path
-2. **You understand it**: you can explain why, not just what
-3. **Clean, readable code** with sensible structure and names
-4. **Tests** for the important parts
-5. **Clear communication**: README, PR description, commit messages
-
-You do **not** need to finish everything to be shortlisted. A smaller, solid and well-explained
-solution beats a big, half-working one. If you run out of time, list what's left in the PR description.
-
-## Extra rules for this task
-- Commit the original code first, unchanged, and then your changes on top, so the history shows what you changed.
-- **Don't commit generated files** (big data folders, output folders). Keep `sample/` and `make_data.py` as you
-  received them.
-- Your README replaces this one: keep the task description out of it (we have it).
-
-**Suggested time:** 1.5 days.
+At 100 million rows the in-memory DataFrames and distinct-order sets become the constraint. Preserve the input row number while landing partitioned files. Reduce each line ID to its highest row number across partitions before status filtering. Join against effective catalogue intervals and a currency-day rate table, then aggregate by day/category and SKU. Deduplicate order IDs per group before counting across partitions. Publish a versioned snapshot only after reconciliation.
