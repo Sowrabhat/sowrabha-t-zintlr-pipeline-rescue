@@ -121,3 +121,9 @@ def test_top_twenty_and_cumulative_fractions(tmp_path):
     assert daily[0]["orders"] == "1"
     assert daily[0]["revenue_inr"] == "17.93"
     assert s["unknown_category_lines"] == 21
+
+
+def test_empty_orders_with_nonempty_catalogue(tmp_path):
+    daily, top, s = run_report(tmp_path, [])
+    assert daily == top == []
+    assert s["rows_read"] == s["lines"] == s["orders"] == 0
