@@ -1,22 +1,40 @@
-"""Exchange rates to INR."""
+"""Look up the latest available exchange rate for each currency."""
+
+from bisect import bisect_right
 
 
-def rate_to_inr(fx, currency, day):
-    """Use the latest rate available on or before the order's India day."""
+def build_rate_index(fx):
+
+    index = {}
+
+    ordered = fx.sort_values("date", kind="stable")
+
+    for currency, rows in ordered.groupby("currency"):
+
+        dates = rows["date"].tolist()
+
+        rates = rows["rate_to_inr"].tolist()
+
+        index[currency] = (dates, rates)
+
+    return index
+
+
+def rate_to_inr(index, currency, day):
 
     if currency == "INR":
         return 1
 
-    rates = fx[
-        (fx["currency"] == currency) &
-        (fx["date"] <= day)
-    ]
+    if currency not in index:
+        raise ValueError(f"No rates for {currency}")
 
-    if rates.empty:
+    dates, rates = index[currency]
+
+    position = bisect_right(dates, day) - 1
+
+    if position < 0:
         raise ValueError(
             f"No {currency} rate on or before {day}"
         )
 
-    rates = rates.sort_values("date")
-
-    return rates["rate_to_inr"].iloc[-1]
+    return rates[position]
