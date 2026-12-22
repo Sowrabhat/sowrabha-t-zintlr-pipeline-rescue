@@ -132,3 +132,16 @@ def test_rate_on_or_before_india_day(tmp_path):
         ("2026-01-09", "85.00"),
         ("2026-01-10", "170.00"),
     ]
+
+def test_keep_fractional_rupees(tmp_path):
+    orders = [
+        line(1, "A", WHEN, SKU, 3, "199.99"),
+        line(2, "A", WHEN, SKU, 1, "0.50"),
+    ]
+
+    daily, top, summary = run_report(tmp_path, orders)
+
+    assert summary["revenue_inr"] == 600.47
+    assert summary["units"] == 4
+    assert daily[0]["revenue_inr"] == "600.47"
+    assert top[0]["revenue_inr"] == "600.47"
