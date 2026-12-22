@@ -145,3 +145,23 @@ def test_keep_fractional_rupees(tmp_path):
     assert summary["units"] == 4
     assert daily[0]["revenue_inr"] == "600.47"
     assert top[0]["revenue_inr"] == "600.47"
+
+def test_rank_before_rounding(tmp_path):
+    fx = [("2026-01-09", "USD", "85.0040")]
+
+    orders = [
+        line(1, "A", WHEN, "SKU-1001", 1, "85.00", "INR"),
+        line(1, "B", WHEN, "SKU-1002", 1, "1.00", "USD"),
+    ]
+
+    _, top, _ = run_report(
+        tmp_path, orders, fx=fx
+    )
+
+    assert [
+        (r["rank"], r["sku"], r["revenue_inr"])
+        for r in top
+    ] == [
+        ("1", "SKU-1002", "85.00"),
+        ("2", "SKU-1001", "85.00"),
+    ]
