@@ -47,3 +47,20 @@ def test_only_settled_statuses(tmp_path):
     assert summary["orders"] == 3
     assert daily[0]["revenue_inr"] == "600.00"
     assert top[0]["revenue_inr"] == "600.00"
+
+def test_india_midnight(tmp_path):
+    orders = [
+        line(1, "A", "2026-02-01T18:29:59Z", SKU, 1, "100.00"),
+        line(1, "B", "2026-02-01T18:30:00Z", SKU, 1, "200.00"),
+    ]
+
+    daily, _, summary = run_report(tmp_path, orders)
+
+    assert [(row["day"], row["revenue_inr"]) for row in daily] == [
+        ("2026-02-01", "100.00"),
+        ("2026-02-02", "200.00"),
+    ]
+
+    assert summary["first_day"] == "2026-02-01"
+    assert summary["last_day"] == "2026-02-02"
+    assert summary["revenue_inr"] == 300
