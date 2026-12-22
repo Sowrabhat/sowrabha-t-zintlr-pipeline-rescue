@@ -2,9 +2,21 @@
 
 
 def rate_to_inr(fx, currency, day):
-    """Rate to convert an amount in `currency` on `day` into INR."""
+    """Use the latest rate available on or before the order's India day."""
+
     if currency == "INR":
         return 1.0
-    rates = fx[fx["currency"] == currency].sort_values("date")
-    # rates are only published on working days, so take the most recent one we have
+
+    rates = fx[
+        (fx["currency"] == currency) &
+        (fx["date"] <= day)
+    ]
+
+    if rates.empty:
+        raise ValueError(
+            f"No {currency} rate on or before {day}"
+        )
+
+    rates = rates.sort_values("date")
+
     return float(rates["rate_to_inr"].iloc[-1])
