@@ -64,3 +64,15 @@ def test_india_midnight(tmp_path):
     assert summary["first_day"] == "2026-02-01"
     assert summary["last_day"] == "2026-02-02"
     assert summary["revenue_inr"] == 300
+
+def test_unlisted_sku(tmp_path):
+    orders = [
+        line(1, "A", WHEN, "MISSING", 1, "150.00")
+    ]
+
+    daily, top, summary = run_report(tmp_path, orders)
+
+    assert summary["revenue_inr"] == 150
+    assert summary["unknown_category_lines"] == 1
+    assert daily[0]["category"] == "UNKNOWN"
+    assert top[0]["sku"] == "MISSING"
