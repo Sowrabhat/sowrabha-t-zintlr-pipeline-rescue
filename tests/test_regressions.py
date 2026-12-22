@@ -186,3 +186,21 @@ def test_csv_escaping(tmp_path):
     assert top[0]["sku"] == sku
     assert daily[0]["revenue_inr"] == "300.00"
     assert top[0]["revenue_inr"] == "300.00"
+
+def test_exact_decimal_tie(tmp_path):
+    orders = [
+        line(1, "A", WHEN, "SKU-1001", 1, "0.30"),
+        line(2, "A", WHEN, "SKU-1002", 3, "0.10"),
+    ]
+
+    _, top, summary = run_report(tmp_path, orders)
+
+    assert [
+        (r["sku"], r["revenue_inr"])
+        for r in top
+    ] == [
+        ("SKU-1001", "0.30"),
+        ("SKU-1002", "0.30"),
+    ]
+
+    assert summary["revenue_inr"] == 0.60
