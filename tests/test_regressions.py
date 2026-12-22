@@ -106,3 +106,29 @@ def test_category_at_order_time(tmp_path):
         ("Home", "100.00"),
         ("Kitchen", "200.00"),
     ]
+def test_rate_on_or_before_india_day(tmp_path):
+    fx = [
+        ("2026-01-12", "USD", "90.00"),
+        ("2026-01-09", "USD", "85.00"),
+        ("2026-01-08", "USD", "80.00"),
+        ("2026-01-09", "EUR", "99.00"),
+    ]
+
+    orders = [
+        line(1, "A", "2026-01-08T18:30:00Z", SKU, 1, "1.00", "USD"),
+        line(1, "B", "2026-01-10T06:00:00Z", SKU, 2, "1.00", "USD"),
+    ]
+
+    daily, _, summary = run_report(
+        tmp_path, orders, fx=fx
+    )
+
+    assert summary["revenue_inr"] == 255
+
+    assert [
+        (r["day"], r["revenue_inr"])
+        for r in daily
+    ] == [
+        ("2026-01-09", "85.00"),
+        ("2026-01-10", "170.00"),
+    ]
