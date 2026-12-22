@@ -56,13 +56,14 @@ def top_products(records):
 
 
 def summary(orders, lines, records):
+    unique_lines = orders["order_line_id"].nunique()
     days = sorted(set(r["day"] for r in records))
     return {
         "rows_read": len(orders),
         "duplicate_rows": duplicate_rows(orders),
-        "lines": orders["order_line_id"].nunique(),
-        "lines_counted": len(records),
-        "lines_not_counted": len(orders) - len(lines),
+        "lines": unique_lines,
+        "lines_counted": len(lines),
+        "lines_not_counted": unique_lines - len(lines),
         "unknown_category_lines": sum(1 for r in records if r["category"] == "UNKNOWN"),
         "orders": len(set(r["order_id"] for r in records)),
         "units": sum(r["qty"] for r in records),
