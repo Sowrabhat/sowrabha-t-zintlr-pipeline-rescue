@@ -49,14 +49,48 @@ def daily_revenue(records):
 
 
 def top_products(records):
-    totals = []
-    for sku in sorted(set(r["sku"] for r in records)):
-        mine = [r for r in records if r["sku"] == sku]
-        revenue = sum(r["amount_inr"] for r in mine)
-        totals.append((sku, len(set(r["order_id"] for r in mine)), sum(r["qty"] for r in mine), revenue))
-    totals.sort(key=lambda t: (-t[3], t[0]))
-    return [[i + 1, t[0], t[1], t[2], format(t[3], ".2f")] for i, t in enumerate(totals[:TOP_N])]
 
+    groups = {}
+
+    for row in records:
+
+        sku = row["sku"]
+
+        if sku not in groups:
+            groups[sku] = {
+                "orders": set(),
+                "units": 0,
+                "revenue": Decimal("0"),
+            }
+
+        group = groups[sku]
+
+        group["orders"].add(row["order_id"])
+
+        group["units"] += row["qty"]
+
+        group["revenue"] += row["amount_inr"]
+
+    ranked = sorted(
+        groups,
+        key=lambda sku: (-groups[sku]["revenue"], sku)
+    )
+
+    rows = []
+
+    for rank, sku in enumerate(ranked[:TOP_N], start=1):
+
+        group = groups[sku]
+
+        rows.append([
+            rank,
+            sku,
+            len(group["orders"]),
+            group["units"],
+            format(group["revenue"], ".2f"),
+        ])
+
+    return rows
 
 def summary(orders, lines, records):
     unique_lines = orders["order_line_id"].nunique()
