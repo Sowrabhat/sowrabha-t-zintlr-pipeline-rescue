@@ -16,23 +16,38 @@ TOP_N = 20
 
 
 def enrich(lines, fx):
-    rate_index = build_rate_index(fx)
-    records = []
-    for _, row in lines.iterrows():
-        day = report_day(row["ordered_at"])
-        rate = rate_to_inr(rate_index, row["currency"], day)
-        qty = int(row["qty"])
-        records.append({
-            "order_line_id": row["order_line_id"],
-            "order_id": row["order_id"],
-            "day": day,
-            "sku": row["sku"],
-            "category": row["category"],
-            "qty": qty,
-            "amount_inr": line_amount_inr(qty, Decimal(row["unit_price"]), rate),
-        })
-    return records
 
+    rate_index = build_rate_index(fx)
+
+    records = []
+
+    for row in lines.itertuples(index=False):
+
+        day = report_day(row.ordered_at)
+
+        rate = rate_to_inr(
+            rate_index,
+            row.currency,
+            day
+        )
+
+        qty = int(row.qty)
+
+        records.append({
+            "order_line_id": row.order_line_id,
+            "order_id": row.order_id,
+            "day": day,
+            "sku": row.sku,
+            "category": row.category,
+            "qty": qty,
+            "amount_inr": line_amount_inr(
+                qty,
+                Decimal(row.unit_price),
+                rate
+            ),
+        })
+
+    return records
 
 def daily_revenue(records):
     groups = {}
