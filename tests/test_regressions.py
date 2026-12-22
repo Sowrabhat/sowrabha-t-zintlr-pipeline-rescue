@@ -165,3 +165,24 @@ def test_rank_before_rounding(tmp_path):
         ("1", "SKU-1002", "85.00"),
         ("2", "SKU-1001", "85.00"),
     ]
+
+def test_csv_escaping(tmp_path):
+    category = 'Home, "Kitchen"'
+    sku = "SKU,42"
+
+    products = [
+        (sku, "2026-01-01T00:00:00Z", "Kettle", category)
+    ]
+
+    orders = [
+        line(1, "A", WHEN, sku, 2, "150.00")
+    ]
+
+    daily, top, _ = run_report(
+        tmp_path, orders, products=products
+    )
+
+    assert daily[0]["category"] == category
+    assert top[0]["sku"] == sku
+    assert daily[0]["revenue_inr"] == "300.00"
+    assert top[0]["revenue_inr"] == "300.00"
