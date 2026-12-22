@@ -1,5 +1,6 @@
 """Builds the report files."""
 
+import csv
 import json
 import os
 
@@ -74,11 +75,20 @@ def summary(orders, lines, records):
 
 
 def write_csv(path, header, rows):
-    with open(path, "w") as fh:
-        fh.write(",".join(header) + "\n")
-        for row in rows:
-            fh.write(",".join(str(v) for v in row) + "\n")
+    with open(
+        path,
+        "w",
+        encoding="utf-8",
+        newline=""
+    ) as fh:
 
+        writer = csv.writer(
+            fh,
+            lineterminator="\n"
+        )
+
+        writer.writerow(header)
+        writer.writerows(rows)
 
 def run(data_dir, out_dir):
     orders = load_orders(data_dir)
