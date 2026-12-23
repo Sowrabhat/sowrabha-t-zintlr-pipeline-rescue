@@ -1,6 +1,7 @@
 """Reading the three input files."""
 
 import os
+from decimal import Decimal
 
 import pandas as pd
 
@@ -19,5 +20,5 @@ def load_products(data_dir):
 
 def load_fx(data_dir):
     fx = _read(data_dir, "fx_rates.csv")
-    fx["rate_to_inr"] = fx["rate_to_inr"].astype(float)
+    fx["rate_to_inr"] = fx["rate_to_inr"].map(Decimal)
     return fx
